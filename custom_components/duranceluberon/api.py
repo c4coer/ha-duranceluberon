@@ -35,11 +35,13 @@ _LOGGER = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 CONTRACTS_INCLUDE = "pconso,pconso.pdessadr,redevable_actif,redevable_actif.personne"
-# Characters left unescaped by JavaScript's encodeURI(), which the portal's
-# js-cookie helper uses to store the Authorization cookie.  The cookie must be
-# percent-encoded exactly like the portal does; the Authorization header, on
-# the other hand, carries the decoded value.
-_JS_ENCODE_URI_SAFE = ";/?:@&=+$,#-_.!~*'()"
+# Characters left unescaped by js-cookie v3 (the cookie helper used by the
+# portal): encodeURIComponent("...") with percent escapes for #$&+/:;<=>?@[]^`
+# {}| decoded again.  The portal overwrites the Authorization / App-Id / Sso-Id
+# cookies from the response headers using this encoding, so the Cookie header
+# must use it too (it differs from the server's own Set-Cookie encoding, e.g.
+# "=" stays "=" instead of "%3D").
+_JS_COOKIE_SAFE = "!#$&'()*+-./:;<=>?@[]^_`{|}~"
 
 
 class DuranceluberonError(Exception):
@@ -306,27 +308,28 @@ class DuranceluberonApi:
         self._session_headers.clear()
 
     def _capture_cookies(self, response: aiohttp.ClientResponse) -> None:
+        # Cookies set by the server (including Api-Id / OGAWEB... that the
+        # browser would send back too).
         for name, morsel in response.cookies.items():
             self._cookies[name] = morsel.value
-        # The portal returns the session token both as a percent-encoded
-        # ``Set-Cookie: Authorization=...`` cookie (sent in the ``Cookie``
-        # header) and as a plain ``Authorization`` response header (sent back
-        # decoded in the ``Authorization`` request header).  Keep the two forms
-        # separate: mixing them up makes the backend reject the session.
+        # The portal returns the session token both as a ``Set-Cookie`` cookie
+        # and as plain response headers (``Authorization``, ``App-Id``,
+        # ``Sso-Id``).  Its JavaScript (js-cookie) reads those headers and
+        # overwrites the corresponding cookies, re-encoding them with
+        # js-cookie's own rules; the Authorization request header carries the
+        # plain (decoded) value.  Reproduce that exactly: both forms are
+        # needed and a mismatch makes the backend reject the session (401).
         for header in ("Authorization", "App-Id", "Sso-Id"):
             value = response.headers.get(header)
             if value:
                 self._session_headers[header] = value
+                self._cookies[header] = quote(value, safe=_JS_COOKIE_SAFE)
 
         for name in ("Authorization", "App-Id", "Sso-Id"):
-            header_value = self._session_headers.get(name)
-            cookie_value = self._cookies.get(name)
-            if header_value and not cookie_value:
-                # Mirror how the portal's JS (js-cookie) stores the cookie:
-                # percent-encode like encodeURI(), leaving e.g. "=" untouched.
-                self._cookies[name] = quote(header_value, safe=_JS_ENCODE_URI_SAFE)
-            elif cookie_value and not header_value:
-                self._session_headers[name] = unquote(cookie_value)
+            if name not in self._session_headers:
+                cookie_value = self._cookies.get(name)
+                if cookie_value:
+                    self._session_headers[name] = unquote(cookie_value)
 
     def _cookie_header(self) -> str:
         return "; ".join(f"{name}={value}" for name, value in self._cookies.items())

@@ -223,6 +223,44 @@ async def test_authorization_cookie_encoded_and_header_plain() -> None:
     assert " " not in headers["Cookie"]
 
 
+async def test_server_set_cookie_overwritten_with_js_cookie_encoding() -> None:
+    """Real portal: Set-Cookie is percent-encoded differently from js-cookie.
+
+    The portal JavaScript overwrites the Authorization cookie from the
+    response header using js-cookie, which leaves "=" unescaped (``%3D`` in
+    the server's own Set-Cookie).  The client must send the js-cookie form.
+    """
+    token = 'Jwt id="abc"'
+    session = FakeSession(
+        [
+            FakeResponse(
+                201,
+                json_data={"data": [{"type": "POICL_User", "id": "42", "attributes": {}}]},
+                headers={"Authorization": token, "App-Id": "APP-1", "Sso-Id": "SSO-1"},
+                cookies={
+                    "Authorization": "Jwt%20id%3D%22abc%22",
+                    "App-Id": "APP-1",
+                    "Sso-Id": "SSO-1",
+                    "Api-Id": "API%40client",
+                },
+            ),
+            FakeResponse(200, json_data={"data": []}),
+        ]
+    )
+    api = make_api(session)
+    await api.async_login()
+    await api.async_get_contracts()
+
+    headers = session.calls[1]["headers"]
+    assert headers["Authorization"] == token
+    assert "Authorization=Jwt%20id=%22abc%22" in headers["Cookie"]
+    assert "%3D" not in headers["Cookie"]
+    assert "App-Id=APP-1" in headers["Cookie"]
+    assert "Sso-Id=SSO-1" in headers["Cookie"]
+    # Cookies only set by the server are kept as-is.
+    assert "Api-Id=API%40client" in headers["Cookie"]
+
+
 async def test_authorization_header_decoded_from_session_cookie() -> None:
     session = FakeSession(
         [

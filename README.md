@@ -216,9 +216,11 @@ Le portail est une application monopage qui appelle une API JSON:API sous
   statique de l'application) et `Authorization` (valeur `JWT` avant connexion,
   puis jeton de session renvoyé par le portail, en clair). Le jeton est
   également stocké dans le cookie `Authorization` **encodé en pourcentage**
-  (comme le fait `js-cookie` / `encodeURI` côté portail) et renvoyé dans
-  l'en-tête `Cookie` avec `App-Id` et `Sso-Id` ; les deux formes sont
-  nécessaires. Un code d'erreur `10300004`
+  par `js-cookie` côté portail (le portail réécrit ce cookie à partir de
+  l'en-tête de réponse, avec un encodage différent de son propre `Set-Cookie`,
+  par exemple `=` non encodé), puis renvoyé dans l'en-tête `Cookie` avec les
+  autres cookies de session (`App-Id`, `Sso-Id`…) ; le cookie et l'en-tête
+  sont tous deux nécessaires. Un code d'erreur `10300004`
   signale des identifiants refusés, `10300017` un compte dont l'adresse e-mail
   n'est pas encore validée, et une ressource `POICL_UserToken` une MFA requise.
 - `GET /v1/iclients/contrat?include=pconso,pconso.pdessadr,redevable_actif,redevable_actif.personne&page[size]=100`
