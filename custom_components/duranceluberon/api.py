@@ -407,11 +407,13 @@ class DuranceluberonApi:
         headers = self._build_headers()
 
         is_signin = path.rstrip("/").endswith("signin")
+        parts = urlsplit(self._base_url)
+        origin = urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+        # The portal's browser client sends a same-origin Referer on its API
+        # calls.  The sign-in POST also carries Origin (as browser POSTs do).
+        headers["Referer"] = f"{origin}/public/connexion" if is_signin else f"{origin}/accueil"
         if is_signin:
-            parts = urlsplit(self._base_url)
-            origin = urlunsplit((parts.scheme, parts.netloc, "", "", ""))
             headers["Origin"] = origin
-            headers["Referer"] = f"{origin}/public/connexion"
         try:
             async with self._session.request(
                 method,
@@ -435,6 +437,16 @@ class DuranceluberonApi:
         except ValueError:
             doc = None
 
+        if is_signin and status < 400:
+            _LOGGER.debug(
+                "Portal sign-in succeeded (HTTP %s); resource type=%s; "
+                "session headers present=%s; cookie names=%s",
+                status,
+                _main_resource_type(doc),
+                sorted(self._session_headers),
+                sorted(self._cookies),
+            )
+
         if status == 401 and authenticated and retry:
             # Session expired: sign in again and replay the request once.
             self._clear_session()
@@ -450,6 +462,21 @@ class DuranceluberonApi:
 
         if status >= 400:
             code, message = _error_from_doc(doc, status)
+            if status in (401, 403):
+                cookie_names = [
+                    part.partition("=")[0].strip()
+                    for part in headers.get("Cookie", "").split(";")
+                    if "=" in part
+                ]
+                _LOGGER.debug(
+                    "Portal denied %s %s (HTTP %s); session headers present=%s; "
+                    "cookie names sent=%s",
+                    method,
+                    path,
+                    status,
+                    sorted(name for name in ("Authorization", "App-Id", "Sso-Id") if headers.get(name)),
+                    sorted(cookie_names),
+                )
             _LOGGER.debug(
                 "Portal %s %s returned HTTP %s (code %s): %s",
                 method,

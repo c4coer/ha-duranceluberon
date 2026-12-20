@@ -133,7 +133,8 @@ SENSORS: tuple[DuranceluberonSensorDescription, ...] = (
         key="daily_consumption",
         translation_key="daily_consumption",
         icon="mdi:water",
-        device_class=SensorDeviceClass.WATER,
+        # This is a per-day amount, not a cumulative water meter. Home
+        # Assistant's water device class only accepts total state classes.
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfVolume.LITERS,
         suggested_display_precision=1,

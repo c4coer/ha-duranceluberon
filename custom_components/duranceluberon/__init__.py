@@ -3,20 +3,15 @@
 from __future__ import annotations
 
 import aiohttp
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import DuranceluberonApi
 from .const import CONF_BASE_URL, CONF_EMAIL, CONF_PASSWORD, DEFAULT_BASE_URL
-from .coordinator import DuranceluberonCoordinator
+from .coordinator import DuranceluberonConfigEntry, DuranceluberonCoordinator
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
-
-# Typed alias for config entries of this integration (Home Assistant >= 2024.6).
-DuranceluberonConfigEntry = ConfigEntry[DuranceluberonCoordinator]
-
 
 async def async_setup_entry(hass: HomeAssistant, entry: DuranceluberonConfigEntry) -> bool:
     """Set up Syndicat Durance Luberon from a config entry."""

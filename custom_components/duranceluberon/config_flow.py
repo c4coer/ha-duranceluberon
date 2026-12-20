@@ -96,7 +96,7 @@ class DuranceluberonConfigFlow(ConfigFlow, domain=DOMAIN):
             return "account_not_validated"
         if isinstance(err, DuranceluberonAuthError):
             _LOGGER.warning(
-                "Portal rejected sign-in (HTTP %s, code %s)",
+                "Portal denied an authentication-protected request (HTTP %s, code %s)",
                 err.status,
                 err.code,
             )

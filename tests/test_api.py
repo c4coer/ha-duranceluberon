@@ -200,6 +200,7 @@ async def test_login_payload_and_cookies_forwarded() -> None:
     assert contracts_call["headers"]["Authorization"] == "TOKEN-HEADER"
     assert contracts_call["headers"]["App-Id"] == "APP-1"
     assert contracts_call["headers"]["Sso-Id"] == "SSO-1"
+    assert contracts_call["headers"]["Referer"] == "https://example.test/accueil"
     cookies = contracts_call["headers"]["Cookie"]
     assert "Authorization=TOKEN-HEADER" in cookies
     assert "App-Id=APP-1" in cookies

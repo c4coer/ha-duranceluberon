@@ -80,6 +80,7 @@ async def test_full_flow_against_fake_portal() -> None:
         return response
 
     async def handle_contracts(request: web.Request) -> web.Response:
+        assert request.headers["Referer"] == f"http://127.0.0.1:{port}/accueil"
         seen["contracts_cookie"] = request.headers.get("Cookie", "")
         seen["contracts_include"] = request.query.get("include", "")
         return web.json_response(CONTRACTS_DOC)

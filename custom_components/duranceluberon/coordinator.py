@@ -100,3 +100,7 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
         all_readings = self._history.readings()
         snapshot = compute_snapshot(all_readings, today=today)
         return DuranceluberonData(snapshot=snapshot, readings_count=len(all_readings))
+
+
+# Shared typed alias used by the integration setup and sensor platform.
+DuranceluberonConfigEntry = ConfigEntry[DuranceluberonCoordinator]
