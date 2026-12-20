@@ -1,0 +1,12 @@
+{
+  "domain": "duranceluberon",
+  "name": "Syndicat Durance Luberon (télérélevé)",
+  "codeowners": ["@c4coer"],
+  "config_flow": true,
+  "documentation": "https://github.com/c4coer/ha-duranceluberon",
+  "issue_tracker": "https://github.com/c4coer/ha-duranceluberon/issues",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "0.1.0"
+}

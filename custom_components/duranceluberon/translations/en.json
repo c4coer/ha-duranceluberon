@@ -1,0 +1,66 @@
+{
+  "config": {
+    "flow_title": "Syndicat Durance Luberon (remote metering)",
+    "step": {
+      "user": {
+        "title": "Sign in to the subscriber portal",
+        "description": "Enter the credentials of your personal account on espace-personnel.duranceluberon.fr. Two-factor authentication (6-digit code) is not supported.",
+        "data": {
+          "email": "Email address",
+          "password": "Password"
+        }
+      },
+      "contract": {
+        "title": "Select contract",
+        "description": "Several contracts are linked to this account. Select the one whose remote readings you want to follow.",
+        "data": {
+          "contract_id": "Contract"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authentication",
+        "description": "The portal rejected the stored password for {email}. Enter the current password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Incorrect email address or password.",
+      "mfa_required": "Two-factor authentication (6-digit code) is enabled on this account: it is not supported by this integration.",
+      "cannot_connect": "Unable to reach the portal. Check your Internet connection and try again.",
+      "api_error": "The portal returned an unexpected response.",
+      "no_contracts": "No contract is linked to this account.",
+      "unknown": "Unexpected error, check the Home Assistant logs."
+    },
+    "abort": {
+      "already_configured": "This contract is already configured.",
+      "reauth_successful": "Re-authentication successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Remote metering options",
+        "description": "How often the portal is polled and how much history is fetched on first setup (and after a long outage) to feed the total counter.",
+        "data": {
+          "scan_interval_hours": "Refresh interval (hours)",
+          "history_days": "Initial history (days)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "index": {
+        "name": "Meter index"
+      },
+      "daily_consumption": {
+        "name": "Daily counter"
+      },
+      "total_consumption": {
+        "name": "Total counter"
+      }
+    }
+  }
+}

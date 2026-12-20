@@ -1,0 +1,66 @@
+{
+  "config": {
+    "flow_title": "Syndicat Durance Luberon (télérélevé)",
+    "step": {
+      "user": {
+        "title": "Connexion au portail abonnés",
+        "description": "Saisissez les identifiants de votre espace personnel sur espace-personnel.duranceluberon.fr. La double authentification (code à 6 chiffres) n'est pas prise en charge.",
+        "data": {
+          "email": "Adresse e-mail",
+          "password": "Mot de passe"
+        }
+      },
+      "contract": {
+        "title": "Choix du contrat",
+        "description": "Plusieurs contrats sont associés à ce compte. Sélectionnez celui dont vous voulez suivre le télérélevé.",
+        "data": {
+          "contract_id": "Contrat"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nouvelle authentification",
+        "description": "Le portail a refusé le mot de passe enregistré pour {email}. Saisissez le mot de passe actuel.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Adresse e-mail ou mot de passe incorrect.",
+      "mfa_required": "La double authentification (code à 6 chiffres) est active sur ce compte : elle n'est pas prise en charge par cette intégration.",
+      "cannot_connect": "Impossible de joindre le portail. Vérifiez votre connexion Internet puis réessayez.",
+      "api_error": "Le portail a renvoyé une réponse inattendue.",
+      "no_contracts": "Aucun contrat n'est associé à ce compte.",
+      "unknown": "Erreur inattendue, consultez les journaux de Home Assistant."
+    },
+    "abort": {
+      "already_configured": "Ce contrat est déjà configuré.",
+      "reauth_successful": "Réauthentification réussie."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options du télérélevé",
+        "description": "Fréquence de consultation du portail et profondeur d'historique récupérée lors de la première synchronisation (et en cas d'arrêt prolongé) pour alimenter le compteur total.",
+        "data": {
+          "scan_interval_hours": "Intervalle de rafraîchissement (heures)",
+          "history_days": "Historique initial (jours)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "index": {
+        "name": "Index compteur"
+      },
+      "daily_consumption": {
+        "name": "Compteur journalier"
+      },
+      "total_consumption": {
+        "name": "Compteur total"
+      }
+    }
+  }
+}
