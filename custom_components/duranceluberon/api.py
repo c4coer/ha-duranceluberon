@@ -19,7 +19,7 @@ import json
 import logging
 from datetime import date, datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import aiohttp
 
@@ -35,6 +35,11 @@ _LOGGER = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 CONTRACTS_INCLUDE = "pconso,pconso.pdessadr,redevable_actif,redevable_actif.personne"
+# Characters left unescaped by JavaScript's encodeURI(), which the portal's
+# js-cookie helper uses to store the Authorization cookie.  The cookie must be
+# percent-encoded exactly like the portal does; the Authorization header, on
+# the other hand, carries the decoded value.
+_JS_ENCODE_URI_SAFE = ";/?:@&=+$,#-_.!~*'()"
 
 
 class DuranceluberonError(Exception):
@@ -290,17 +295,38 @@ class DuranceluberonApi:
         self._email = email
         self._password = password
         self._cookies: dict[str, str] = {}
+        # Session values echoed by the portal in response headers (plain,
+        # decoded form, sent back as request headers).
+        self._session_headers: dict[str, str] = {}
 
     # -- session handling ---------------------------------------------------
+
+    def _clear_session(self) -> None:
+        self._cookies.clear()
+        self._session_headers.clear()
 
     def _capture_cookies(self, response: aiohttp.ClientResponse) -> None:
         for name, morsel in response.cookies.items():
             self._cookies[name] = morsel.value
-        # The portal reads these headers and stores them as cookies client-side.
+        # The portal returns the session token both as a percent-encoded
+        # ``Set-Cookie: Authorization=...`` cookie (sent in the ``Cookie``
+        # header) and as a plain ``Authorization`` response header (sent back
+        # decoded in the ``Authorization`` request header).  Keep the two forms
+        # separate: mixing them up makes the backend reject the session.
         for header in ("Authorization", "App-Id", "Sso-Id"):
             value = response.headers.get(header)
             if value:
-                self._cookies[header] = value
+                self._session_headers[header] = value
+
+        for name in ("Authorization", "App-Id", "Sso-Id"):
+            header_value = self._session_headers.get(name)
+            cookie_value = self._cookies.get(name)
+            if header_value and not cookie_value:
+                # Mirror how the portal's JS (js-cookie) stores the cookie:
+                # percent-encode like encodeURI(), leaving e.g. "=" untouched.
+                self._cookies[name] = quote(header_value, safe=_JS_ENCODE_URI_SAFE)
+            elif cookie_value and not header_value:
+                self._session_headers[name] = unquote(cookie_value)
 
     def _cookie_header(self) -> str:
         return "; ".join(f"{name}={value}" for name, value in self._cookies.items())
@@ -320,10 +346,10 @@ class DuranceluberonApi:
             "Pragma": "no-cache",
             "Expires": "0",
             "Api-Id": API_ID,
-            "Authorization": self._cookies.get("Authorization", DEFAULT_AUTHORIZATION),
+            "Authorization": self._session_headers.get("Authorization", DEFAULT_AUTHORIZATION),
         }
         for name in ("App-Id", "Sso-Id"):
-            value = self._cookies.get(name)
+            value = self._session_headers.get(name)
             if value:
                 headers[name] = value
         if self._cookies:
@@ -369,7 +395,7 @@ class DuranceluberonApi:
 
         if status == 401 and authenticated and retry:
             # Session expired: sign in again and replay the request once.
-            self._cookies.clear()
+            self._clear_session()
             await self.async_login()
             return await self._request(
                 method,
@@ -424,7 +450,7 @@ class DuranceluberonApi:
 
     async def async_login(self) -> None:
         """Sign in and keep the session cookies returned by the portal."""
-        self._cookies.clear()
+        self._clear_session()
         doc = await self._request(
             "POST",
             "v1/iclients/signin",

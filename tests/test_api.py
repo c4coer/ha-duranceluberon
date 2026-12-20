@@ -200,6 +200,52 @@ async def test_login_payload_and_cookies_forwarded() -> None:
     assert contracts[1].address is None
 
 
+async def test_authorization_cookie_encoded_and_header_plain() -> None:
+    """The portal token has spaces/quotes: cookie must be percent-encoded."""
+    token = 'Jwt id="abc def=ghi"'
+    session = FakeSession(
+        [
+            FakeResponse(
+                201,
+                json_data={"data": [{"type": "POICL_User", "id": "42", "attributes": {}}]},
+                headers={"Authorization": token},
+            ),
+            FakeResponse(200, json_data={"data": []}),
+        ]
+    )
+    api = make_api(session)
+    await api.async_login()
+    await api.async_get_contracts()
+
+    headers = session.calls[1]["headers"]
+    assert headers["Authorization"] == token
+    assert headers["Cookie"] == "Authorization=Jwt%20id=%22abc%20def=ghi%22"
+    assert " " not in headers["Cookie"]
+
+
+async def test_authorization_header_decoded_from_session_cookie() -> None:
+    session = FakeSession(
+        [
+            FakeResponse(
+                201,
+                json_data={"data": [{"type": "POICL_User", "id": "42", "attributes": {}}]},
+                cookies={"Authorization": "Jwt%20id%3D%22abc%22"},
+                headers={"App-Id": "APP-1"},
+            ),
+            FakeResponse(200, json_data={"data": []}),
+        ]
+    )
+    api = make_api(session)
+    await api.async_login()
+    await api.async_get_contracts()
+
+    headers = session.calls[1]["headers"]
+    assert headers["Authorization"] == 'Jwt id="abc"'
+    assert headers["App-Id"] == "APP-1"
+    assert "Authorization=Jwt%20id%3D%22abc%22" in headers["Cookie"]
+    assert "App-Id=APP-1" in headers["Cookie"]
+
+
 async def test_login_uses_set_cookie_header_when_no_authorization_header() -> None:
     session = FakeSession(
         [
