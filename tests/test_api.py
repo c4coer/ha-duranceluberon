@@ -71,9 +71,19 @@ class FakeSession:
     def __init__(self, responses: Sequence[FakeResponse | Exception]) -> None:
         self._responses = list(responses)
         self.calls: list[dict[str, Any]] = []
+        self.bootstrap_calls: list[dict[str, Any]] = []
         self.closed = False
 
     def request(self, method: str, url: str, **kwargs: Any) -> _ResponseContext:
+        if method == "GET" and url.endswith("/public"):
+            self.bootstrap_calls.append({"method": method, "url": url, **kwargs})
+            return _ResponseContext(
+                FakeResponse(
+                    200,
+                    text="<html>public portal</html>",
+                    cookies={"OGAWEB2227": "OGAWEB24"},
+                )
+            )
         self.calls.append({"method": method, "url": url, **kwargs})
         if not self._responses:
             raise AssertionError(f"No queued response for {method} {url}")
@@ -165,6 +175,7 @@ async def test_login_payload_and_cookies_forwarded() -> None:
     contracts = await api.async_get_contracts()
 
     signin_call, contracts_call = session.calls
+    assert session.bootstrap_calls[0]["url"] == "https://example.test/public"
     assert signin_call["method"] == "POST"
     assert signin_call["url"] == f"{BASE_URL}/v1/iclients/signin"
     assert signin_call["json"] == build_signin_payload("user@example.com", "s3cret")
@@ -178,7 +189,9 @@ async def test_login_payload_and_cookies_forwarded() -> None:
     # The portal's axios interceptor always sends these headers, even before login.
     assert signin_call["headers"]["Api-Id"] == API_ID
     assert signin_call["headers"]["Authorization"] == "JWT"
-    assert "Cookie" not in signin_call["headers"]
+    assert signin_call["headers"]["Cookie"] == "OGAWEB2227=OGAWEB24"
+    assert signin_call["headers"]["Origin"] == "https://example.test"
+    assert signin_call["headers"]["Referer"] == "https://example.test/public/connexion"
 
     assert contracts_call["method"] == "GET"
     assert contracts_call["url"] == f"{BASE_URL}/v1/iclients/contrat"
@@ -219,8 +232,8 @@ async def test_authorization_cookie_encoded_and_header_plain() -> None:
 
     headers = session.calls[1]["headers"]
     assert headers["Authorization"] == token
-    assert headers["Cookie"] == "Authorization=Jwt%20id=%22abc%20def=ghi%22"
-    assert " " not in headers["Cookie"]
+    assert "Authorization=Jwt%20id=%22abc%20def=ghi%22" in headers["Cookie"]
+    assert all(" " not in item for item in headers["Cookie"].split("; "))
 
 
 async def test_server_set_cookie_overwritten_with_js_cookie_encoding() -> None:
@@ -298,7 +311,7 @@ async def test_login_uses_set_cookie_header_when_no_authorization_header() -> No
     api = make_api(session)
     await api.async_login()
     assert await api.async_get_contracts() == []
-    assert session.calls[1]["headers"]["Cookie"] == "Authorization=TOKEN-COOKIE"
+    assert "Authorization=TOKEN-COOKIE" in session.calls[1]["headers"]["Cookie"]
 
 
 async def test_daily_readings_request_and_parsing() -> None:

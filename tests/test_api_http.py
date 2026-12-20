@@ -66,10 +66,18 @@ async def test_full_flow_against_fake_portal() -> None:
         assert request.headers["Accept"] == "application/vnd.api+json"
         assert request.headers["Api-Id"] == API_ID
         assert request.headers["Authorization"] == "JWT"
+        assert request.headers["Cookie"] == "OGAWEB2227=OGAWEB24"
+        assert request.headers["Origin"] == f"http://127.0.0.1:{port}"
+        assert request.headers["Referer"] == f"http://127.0.0.1:{port}/public/connexion"
         return web.json_response(
             SIGNIN_RESPONSE,
             headers={"Authorization": "SESSION-TOKEN", "App-Id": "APP-1"},
         )
+
+    async def handle_public(_: web.Request) -> web.Response:
+        response = web.Response(text="<html>public portal</html>", content_type="text/html")
+        response.set_cookie("OGAWEB2227", "OGAWEB24")
+        return response
 
     async def handle_contracts(request: web.Request) -> web.Response:
         seen["contracts_cookie"] = request.headers.get("Cookie", "")
@@ -84,6 +92,7 @@ async def test_full_flow_against_fake_portal() -> None:
         return web.json_response(READINGS_DOC)
 
     app = web.Application()
+    app.router.add_get("/public", handle_public)
     app.router.add_post("/api/v1/iclients/signin", handle_signin)
     app.router.add_get("/api/v1/iclients/contrat", handle_contracts)
     app.router.add_get("/api/v1/iclients/teleindex2/{contract}/{start}/{end}", handle_teleindex)

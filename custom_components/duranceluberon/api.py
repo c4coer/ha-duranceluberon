@@ -19,7 +19,7 @@ import json
 import logging
 from datetime import date, datetime
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 import aiohttp
 
@@ -359,6 +359,40 @@ class DuranceluberonApi:
             headers["Cookie"] = self._cookie_header()
         return headers
 
+    def _portal_public_url(self) -> str:
+        """Return the public landing page URL on the API's origin."""
+        parts = urlsplit(self._base_url)
+        path = parts.path.removesuffix("/api").rstrip("/") + "/public"
+        return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
+    async def _async_prime_portal_cookies(self) -> None:
+        """Load the public page first, as the browser does before sign-in.
+
+        The portal sets an ``OGAWEB...`` cookie on this page.  Its backend may
+        reject a direct API sign-in without the initial public-site cookie.
+        """
+        try:
+            async with self._session.request(
+                "GET",
+                self._portal_public_url(),
+                headers={"Accept": "text/html,application/xhtml+xml"},
+                timeout=REQUEST_TIMEOUT,
+            ) as response:
+                await response.text()
+                if response.status >= 400:
+                    raise DuranceluberonApiError(
+                        f"Le portail a refusé la page publique (HTTP {response.status})",
+                        status=response.status,
+                    )
+                for name, morsel in response.cookies.items():
+                    self._cookies[name] = morsel.value
+        except DuranceluberonApiError:
+            raise
+        except (TimeoutError, aiohttp.ClientError) as err:
+            raise DuranceluberonConnectionError(
+                f"Impossible de joindre le portail : {err}"
+            ) from err
+
     async def _request(
         self,
         method: str,
@@ -373,6 +407,11 @@ class DuranceluberonApi:
         headers = self._build_headers()
 
         is_signin = path.rstrip("/").endswith("signin")
+        if is_signin:
+            parts = urlsplit(self._base_url)
+            origin = urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+            headers["Origin"] = origin
+            headers["Referer"] = f"{origin}/public/connexion"
         try:
             async with self._session.request(
                 method,
@@ -454,6 +493,7 @@ class DuranceluberonApi:
     async def async_login(self) -> None:
         """Sign in and keep the session cookies returned by the portal."""
         self._clear_session()
+        await self._async_prime_portal_cookies()
         doc = await self._request(
             "POST",
             "v1/iclients/signin",
