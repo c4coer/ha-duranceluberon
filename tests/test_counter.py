@@ -52,6 +52,15 @@ def test_index_and_total_come_from_meter_index() -> None:
     assert snapshot.daily_estimated is False
     assert snapshot.daily_serial == "SN123"
 
+    # Monthly and yearly counters = sums of the daily consumption values.
+    assert snapshot.monthly_year == 2026
+    assert snapshot.monthly_month == 12
+    assert snapshot.monthly_days == 5
+    assert snapshot.monthly_consumption_l == 206.0
+    assert snapshot.yearly_year == 2026
+    assert snapshot.yearly_days == 5
+    assert snapshot.yearly_consumption_l == 206.0
+
 
 def test_latest_index_can_be_ahead_of_latest_daily_consumption() -> None:
     """Real portal data: the newest day has an index but ``l`` is still null."""
@@ -70,6 +79,11 @@ def test_latest_index_can_be_ahead_of_latest_daily_consumption() -> None:
     assert snapshot.daily_date == date(2026, 12, 16)
     assert snapshot.daily_consumption_l == 32.0
     assert snapshot.daily_estimated is False
+    # Period sums only count days with a consumption value.
+    assert snapshot.monthly_consumption_l == 206.0
+    assert snapshot.monthly_days == 5
+    assert snapshot.yearly_consumption_l == 206.0
+    assert snapshot.yearly_days == 5
 
 
 def test_total_never_sums_daily_values() -> None:
@@ -80,6 +94,8 @@ def test_total_never_sums_daily_values() -> None:
     snapshot = compute_snapshot(readings)
     assert snapshot.total_consumption_l == 42107.0
     assert snapshot.total_consumption_l == snapshot.index_liters
+    assert snapshot.monthly_consumption_l == 72.0
+    assert snapshot.yearly_consumption_l == 72.0
 
 
 def test_placeholders_are_ignored() -> None:
@@ -95,6 +111,10 @@ def test_placeholders_are_ignored() -> None:
     assert snapshot.total_consumption_l == 42107.0
     assert snapshot.daily_date == date(2026, 12, 16)
     assert snapshot.daily_consumption_l == 32.0
+    assert snapshot.monthly_consumption_l == 206.0
+    assert snapshot.monthly_days == 5
+    assert snapshot.yearly_consumption_l == 206.0
+    assert snapshot.yearly_days == 5
 
 
 def test_estimated_and_negative_values() -> None:
@@ -113,6 +133,70 @@ def test_estimated_and_negative_values() -> None:
     assert snapshot.index_date == date(2026, 12, 16)
     assert snapshot.index_liters == 42107.0
     assert snapshot.total_consumption_l == 42107.0
+    # Period sums also ignore the negative day and count the estimated day.
+    assert snapshot.monthly_consumption_l == 74.0
+    assert snapshot.monthly_days == 2
+    assert snapshot.yearly_consumption_l == 74.0
+    assert snapshot.yearly_days == 2
+
+
+def test_monthly_and_yearly_sums_split_periods() -> None:
+    readings = [
+        reading("2025-12-30", 40000.0, 50.0),
+        reading("2025-12-31", 40020.0, 20.0),
+        reading("2026-01-01", 40035.0, 15.0),
+        reading("2026-01-02", 40045.0, 10.0),
+        reading("2026-02-01", 40200.0, 30.0),
+    ]
+    snapshot = compute_snapshot(readings, today=date(2026, 2, 2))
+
+    assert snapshot.monthly_year == 2026
+    assert snapshot.monthly_month == 2
+    assert snapshot.monthly_days == 1
+    assert snapshot.monthly_consumption_l == 30.0
+
+    assert snapshot.yearly_year == 2026
+    assert snapshot.yearly_days == 3
+    assert snapshot.yearly_consumption_l == 55.0
+
+    assert snapshot.daily_date == date(2026, 2, 1)
+    assert snapshot.daily_consumption_l == 30.0
+    assert snapshot.total_consumption_l == 40200.0
+
+
+def test_new_year_before_first_reading_shows_zero_period_totals() -> None:
+    readings = [
+        reading("2025-12-30", 40000.0, 50.0),
+        reading("2025-12-31", 40020.0, 20.0),
+    ]
+    snapshot = compute_snapshot(readings, today=date(2026, 1, 1))
+
+    # The daily counter still shows the last known day (previous year).
+    assert snapshot.daily_date == date(2025, 12, 31)
+    assert snapshot.daily_consumption_l == 20.0
+    # Nothing consumed yet in the new month / new year.
+    assert snapshot.monthly_year == 2026
+    assert snapshot.monthly_month == 1
+    assert snapshot.monthly_days == 0
+    assert snapshot.monthly_consumption_l == 0.0
+    assert snapshot.yearly_year == 2026
+    assert snapshot.yearly_days == 0
+    assert snapshot.yearly_consumption_l == 0.0
+
+
+def test_only_placeholders_leaves_period_totals_unknown() -> None:
+    readings = [
+        reading("2026-01-01", None, None, placeholder=True, serial=None),
+    ]
+    snapshot = compute_snapshot(readings, today=date(2026, 1, 1))
+
+    assert snapshot.monthly_consumption_l is None
+    assert snapshot.monthly_year is None
+    assert snapshot.monthly_month is None
+    assert snapshot.monthly_days == 0
+    assert snapshot.yearly_consumption_l is None
+    assert snapshot.yearly_year is None
+    assert snapshot.yearly_days == 0
 
 
 def test_no_readings() -> None:
@@ -123,6 +207,13 @@ def test_no_readings() -> None:
     assert snapshot.daily_date is None
     assert snapshot.total_consumption_l is None
     assert snapshot.daily_estimated is False
+    assert snapshot.monthly_consumption_l is None
+    assert snapshot.monthly_year is None
+    assert snapshot.monthly_month is None
+    assert snapshot.monthly_days == 0
+    assert snapshot.yearly_consumption_l is None
+    assert snapshot.yearly_year is None
+    assert snapshot.yearly_days == 0
 
 
 def test_aggregate_duplicate_days() -> None:

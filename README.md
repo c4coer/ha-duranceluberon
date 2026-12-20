@@ -13,12 +13,14 @@ et les expose sous forme de capteurs et de compteurs.
 ## Capteurs créés
 
 Pour chaque contrat configuré, l'intégration crée un appareil
-`Télérélevé <n° de contrat>` avec trois capteurs :
+`Télérélevé <n° de contrat>` avec cinq capteurs :
 
 | Capteur | Description | Unité | `state_class` |
 | --- | --- | --- | --- |
 | **Index compteur** | Dernier index total du compteur (`ni` du portail, converti en m³) : consommation cumulée du compteur depuis sa pose. Attributs : `date_releve`, `numero_serie` | m³ | `total_increasing` |
-| **Compteur journalier** | Consommation du dernier jour relevé (`l` du portail, en litres). Attributs : `date_releve`, `estime`, `numero_serie` | L | `measurement` |
+| **Consommation du jour** | Consommation du dernier jour relevé (`l` du portail, en litres). Attributs : `date_releve`, `estime`, `numero_serie` | L | `measurement` |
+| **Consommation du mois** | Somme des consommations journalières du mois calendaire en cours (`l` du portail). Attributs : `mois` (`AAAA-MM`), `jours` (nombre de jours comptés), `last_reset` (1er du mois) | L | `total` |
+| **Consommation de l'année** | Somme des consommations journalières de l'année civile en cours (`l` du portail). Attributs : `annee`, `jours`, `last_reset` (1er janvier) | L | `total` |
 | **Compteur total** | Index total du compteur (`ni` du portail, en litres) : consommation totale réelle du compteur, reprise telle quelle sans addition | L | `total_increasing` |
 
 ### Fonctionnement des compteurs
@@ -28,23 +30,90 @@ Pour chaque contrat configuré, l'intégration crée un appareil
   valeur qui alimente l'« Index compteur » (en m³) et le « Compteur total »
   (en litres). Le compteur total n'est donc pas une somme calculée par
   l'intégration : il reflète exactement le compteur du réseau.
-- **`l` est la consommation du jour**, en litres : c'est l'écart entre deux
-  index consécutifs (`l` du 16 = `ni` du 17 − `ni` du 16). Le portail publie
-  `l` avec **un jour de décalage** : l'index le plus récent (par exemple le 17)
-  peut donc être en avance d'un jour sur la dernière consommation journalière
-  disponible (le 16).
-- À chaque rafraîchissement, l'intégration relit une **fenêtre glissante de
-  30 jours** (pour couvrir le décalage de publication et un arrêt temporaire de
-  Home Assistant). Aucun état n'est stocké dans `.storage` : le compteur total
-  et l'index sont recalculés directement depuis les relevés du portail et
-  résistent aux redémarrages.
+- **`l` est la consommation du jour**, en litres. Le portail la publie avec
+  **un jour de décalage** : l'index le plus récent peut être en avance d'un jour
+  sur la dernière consommation journalière disponible.
+- **Consommation du mois** et **Consommation de l'année** additionnent les `l`
+  du mois calendaire / de l'année civile en cours, à partir des relevés du
+  portail (sans estimation par différence d'index). Elles repartent de 0 au
+  début du mois / de l'année ; ce sont des compteurs `total` dont l'attribut
+  `last_reset` marque le début de la période, si bien que Home Assistant gère
+  correctement ces remises à zéro (et les éventuelles corrections à la baisse
+  du portail) dans ses statistiques. Le mois et l'année en cours sont exacts
+  dès le premier démarrage grâce à l'historique chargé depuis le 1er janvier.
+- **Historique en mémoire** : au démarrage (et au changement d'année),
+  l'intégration charge l'année en cours par tranches, puis chaque
+  rafraîchissement ne relit que les **14 derniers jours** (nouveaux relevés et
+  corrections éventuelles ; la fenêtre s'étend après une panne). Aucun état
+  n'est stocké dans `.storage` : après un redémarrage, l'historique de l'année
+  est simplement rechargé depuis le portail.
 - Les jours sans relevé (`add: true`, lignes futures du portail) sont ignorés.
   Une consommation estimée par le portail est signalée par l'attribut
-  `estime: true`.
+  `estime: true` et reste comptée dans les totaux.
 
-Si vous préférez laisser Home Assistant gérer les cycles (jour/semaine/mois),
-vous pouvez utiliser l'entité **Index compteur** avec un `utility_meter` ou le
-tableau de bord Énergie (Eau).
+## Vues journalière, mensuelle et annuelle
+
+### Tableau de bord Énergie (recommandé)
+
+L'entité **Index compteur** (eau, m³, `total_increasing`) est directement
+compatible avec la section **Eau** du tableau de bord Énergie de Home
+Assistant :
+
+1. **Paramètres → Tableaux de bord → Énergie**.
+2. Dans **Consommation d'eau**, cliquez sur **Ajouter une source**, puis
+   choisissez `Index compteur` (ou `Compteur total` en litres, mais pas les
+   deux : cela compterait deux fois la même eau).
+3. Le tableau de bord Énergie affiche alors les graphiques par jour, semaine,
+   mois et année (barres par heure, par jour ou par mois), avec un coût
+   facultatif.
+
+Le tableau de bord Énergie s'appuie sur les statistiques à long terme de Home
+Assistant : son historique se construit à partir de l'installation de
+l'intégration. Les capteurs **Consommation du mois** et **Consommation de
+l'année** donnent immédiatement les totaux en cours (y compris les jours
+antérieurs à l'installation, depuis le 1er janvier).
+
+### Exemple de vue Lovelace
+
+À coller dans une carte **YAML manuel** d'un tableau de bord (remplacez
+`sensor.teleleve_xxxx_...` par les identifiants de vos entités). La première
+carte affiche les consommations en cours ; les deux suivantes tracent les
+consommations journalières et mensuelles à partir des statistiques de
+l'« Index compteur » :
+
+```yaml
+type: vertical-stack
+cards:
+  - type: entities
+    title: Consommation d'eau
+    entities:
+      - entity: sensor.teleleve_xxxx_consommation_du_jour
+        name: Dernier jour relevé
+      - entity: sensor.teleleve_xxxx_consommation_du_mois
+        name: Mois en cours
+      - entity: sensor.teleleve_xxxx_consommation_de_l_annee
+        name: Année en cours
+      - entity: sensor.teleleve_xxxx_index_compteur
+        name: Index compteur
+  - type: statistics-graph
+    title: Consommation journalière (30 jours)
+    chart_type: bar
+    period: day
+    days_to_show: 30
+    stat_types:
+      - change
+    entities:
+      - sensor.teleleve_xxxx_index_compteur
+  - type: statistics-graph
+    title: Consommation mensuelle (12 mois)
+    chart_type: bar
+    period: month
+    days_to_show: 365
+    stat_types:
+      - change
+    entities:
+      - sensor.teleleve_xxxx_index_compteur
+```
 
 ## Installation
 
@@ -95,6 +164,10 @@ Toute modification recharge l'intégration.
 - **Pas de relevé immédiat** : les données proviennent uniquement du
   télérélevé ; un compteur non télérelevé ou sans données récentes donnera des
   capteurs indisponibles ou figés.
+- **Historique limité à l'année en cours** : les consommations mensuelle et
+  annuelle sont recalculées depuis le 1er janvier (pas de récupération des
+  années précédentes) ; le tableau de bord Énergie accumule son propre
+  historique au fil du temps.
 
 ## Développement
 
@@ -105,8 +178,8 @@ python -m venv .venv
 ```
 
 Les tests couvrent le client API (avec une fausse session HTTP et un faux
-portail aiohttp local) et la logique des compteurs (`counter.py`), sans
-nécessiter l'installation de Home Assistant.
+portail aiohttp local), la logique des compteurs (`counter.py`) et le cache des
+relevés (`history.py`), sans nécessiter l'installation de Home Assistant.
 
 ### Structure
 
@@ -116,10 +189,11 @@ custom_components/duranceluberon/
   api.py            # client JSON:API du portail (connexion, contrats, télérélevés)
   config_flow.py    # formulaire de configuration, réauthentification, options
   const.py          # constantes
-  coordinator.py    # rafraîchissement périodique (fenêtre glissante de 30 jours)
-  counter.py        # logique pure des compteurs (index total et consommation journalière)
+  coordinator.py    # rafraîchissement périodique (charge l'année, relit 14 jours)
+  counter.py        # logique pure des compteurs (index, jour, mois, année)
+  history.py        # cache pur des relevés (année en cours + fenêtre récente)
   models.py         # modèles de données (Contract, DailyReading)
-  sensor.py         # capteurs Index compteur, Compteur journalier, Compteur total
+  sensor.py         # capteurs Index, Consommation du jour/du mois/de l'année, Total
   manifest.json
   strings.json
   translations/     # fr.json, en.json
@@ -127,6 +201,7 @@ tests/
   test_api.py       # client API avec fausse session
   test_api_http.py  # flux complet contre un faux portail aiohttp
   test_counter.py   # logique des compteurs
+  test_history.py   # cache des relevés (année, fenêtre récente, pannes)
 hacs.json
 ```
 

@@ -56,7 +56,13 @@
         "name": "Meter index"
       },
       "daily_consumption": {
-        "name": "Daily counter"
+        "name": "Daily consumption"
+      },
+      "monthly_consumption": {
+        "name": "Monthly consumption"
+      },
+      "yearly_consumption": {
+        "name": "Yearly consumption"
       },
       "total_consumption": {
         "name": "Total counter"

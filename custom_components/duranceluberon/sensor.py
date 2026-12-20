@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -17,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CONTRACT_ID,
@@ -39,6 +41,7 @@ class DuranceluberonSensorDescription(SensorEntityDescription):
 
     value_fn: Callable[[DuranceluberonData], float | None]
     attrs_fn: Callable[[DuranceluberonData], dict[str, Any]] | None = None
+    last_reset_fn: Callable[[DuranceluberonData], datetime | None] | None = None
 
 
 def _index_value(data: DuranceluberonData) -> float | None:
@@ -72,6 +75,48 @@ def _total_value(data: DuranceluberonData) -> float | None:
     return round(liters, 3) if liters is not None else None
 
 
+def _monthly_value(data: DuranceluberonData) -> float | None:
+    return data.snapshot.monthly_consumption_l
+
+
+def _monthly_attrs(data: DuranceluberonData) -> dict[str, Any]:
+    snapshot = data.snapshot
+    if snapshot.monthly_year is None or snapshot.monthly_month is None:
+        return {}
+    return {
+        "mois": f"{snapshot.monthly_year:04d}-{snapshot.monthly_month:02d}",
+        "jours": snapshot.monthly_days,
+    }
+
+
+def _monthly_last_reset(data: DuranceluberonData) -> datetime | None:
+    snapshot = data.snapshot
+    if snapshot.monthly_year is None or snapshot.monthly_month is None:
+        return None
+    return dt_util.start_of_local_day(date(snapshot.monthly_year, snapshot.monthly_month, 1))
+
+
+def _yearly_value(data: DuranceluberonData) -> float | None:
+    return data.snapshot.yearly_consumption_l
+
+
+def _yearly_attrs(data: DuranceluberonData) -> dict[str, Any]:
+    snapshot = data.snapshot
+    if snapshot.yearly_year is None:
+        return {}
+    return {
+        "annee": snapshot.yearly_year,
+        "jours": snapshot.yearly_days,
+    }
+
+
+def _yearly_last_reset(data: DuranceluberonData) -> datetime | None:
+    snapshot = data.snapshot
+    if snapshot.yearly_year is None:
+        return None
+    return dt_util.start_of_local_day(date(snapshot.yearly_year, 1, 1))
+
+
 SENSORS: tuple[DuranceluberonSensorDescription, ...] = (
     DuranceluberonSensorDescription(
         key="index",
@@ -94,6 +139,35 @@ SENSORS: tuple[DuranceluberonSensorDescription, ...] = (
         suggested_display_precision=1,
         value_fn=lambda data: data.snapshot.daily_consumption_l,
         attrs_fn=_daily_attrs,
+    ),
+    DuranceluberonSensorDescription(
+        key="monthly_consumption",
+        translation_key="monthly_consumption",
+        icon="mdi:calendar-month",
+        device_class=SensorDeviceClass.WATER,
+        # Current calendar month to date.  ``total`` with a ``last_reset`` at
+        # the 1st of the month tells Home Assistant when the cycle restarts;
+        # unlike ``total_increasing``, a downward revision of a day from the
+        # portal is not mistaken for a new cycle.
+        state_class=SensorStateClass.TOTAL,
+        native_unit_of_measurement=UnitOfVolume.LITERS,
+        suggested_display_precision=0,
+        value_fn=_monthly_value,
+        attrs_fn=_monthly_attrs,
+        last_reset_fn=_monthly_last_reset,
+    ),
+    DuranceluberonSensorDescription(
+        key="yearly_consumption",
+        translation_key="yearly_consumption",
+        icon="mdi:calendar",
+        device_class=SensorDeviceClass.WATER,
+        # Current calendar year to date, resetting on January 1st.
+        state_class=SensorStateClass.TOTAL,
+        native_unit_of_measurement=UnitOfVolume.LITERS,
+        suggested_display_precision=0,
+        value_fn=_yearly_value,
+        attrs_fn=_yearly_attrs,
+        last_reset_fn=_yearly_last_reset,
     ),
     DuranceluberonSensorDescription(
         key="total_consumption",
@@ -150,6 +224,12 @@ class DuranceluberonSensor(CoordinatorEntity[DuranceluberonCoordinator], SensorE
         if self.coordinator.data is None:
             return None
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def last_reset(self) -> datetime | None:
+        if self.coordinator.data is None or self.entity_description.last_reset_fn is None:
+            return None
+        return self.entity_description.last_reset_fn(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:

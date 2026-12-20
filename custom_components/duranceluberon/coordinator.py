@@ -25,6 +25,7 @@ from .const import (
     DOMAIN,
 )
 from .counter import CounterSnapshot, compute_snapshot
+from .history import ReadingHistory
 from .models import DailyReading
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,10 +33,6 @@ _LOGGER = logging.getLogger(__name__)
 # The portal may cap the length of a single teleindex2 request: fetch by chunks.
 CHUNK_DAYS = 60
 MIN_CHUNK_DAYS = 7
-# Rolling window fetched at each refresh.  Only the latest index (total
-# counter) and the latest daily consumption are exposed; 30 days covers portal
-# publication delays and short outages without fetching useless history.
-LOOKBACK_DAYS = 30
 
 
 @dataclass(slots=True)
@@ -43,7 +40,7 @@ class DuranceluberonData:
     """Data exposed to the sensor entities."""
 
     snapshot: CounterSnapshot
-    readings_in_window: int
+    readings_count: int
 
 
 class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
@@ -58,6 +55,7 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
         self.entry = entry
         self.api = api
         self.contract_id = entry.data[CONF_CONTRACT_ID]
+        self._history = ReadingHistory()
         options = {**entry.data, **entry.options}
         hours = float(options.get(CONF_SCAN_INTERVAL_HOURS, DEFAULT_SCAN_INTERVAL_HOURS))
         super().__init__(
@@ -89,7 +87,7 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
 
     async def _async_update_data(self) -> DuranceluberonData:
         today = dt_util.now().date()
-        start = today - timedelta(days=LOOKBACK_DAYS - 1)
+        start = self._history.start_for(today)
 
         try:
             readings = await self._async_fetch_readings(start, today)
@@ -98,5 +96,7 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
         except (DuranceluberonConnectionError, DuranceluberonApiError) as err:
             raise UpdateFailed(str(err)) from err
 
-        snapshot = compute_snapshot(readings)
-        return DuranceluberonData(snapshot=snapshot, readings_in_window=len(readings))
+        self._history.merge(start, today, readings)
+        all_readings = self._history.readings()
+        snapshot = compute_snapshot(all_readings, today=today)
+        return DuranceluberonData(snapshot=snapshot, readings_count=len(all_readings))

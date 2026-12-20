@@ -56,7 +56,13 @@
         "name": "Index compteur"
       },
       "daily_consumption": {
-        "name": "Compteur journalier"
+        "name": "Consommation du jour"
+      },
+      "monthly_consumption": {
+        "name": "Consommation du mois"
+      },
+      "yearly_consumption": {
+        "name": "Consommation de l'année"
       },
       "total_consumption": {
         "name": "Compteur total"
