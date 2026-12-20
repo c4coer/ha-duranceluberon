@@ -1,37 +1,27 @@
 """Pure counter logic (no Home Assistant dependency, easy to unit test).
 
 The portal gives, for each day, the meter index (``ni``, litres) and the
-consumption of the day (``l``, litres).  Two counters are built from that:
+consumption of the day (``l``, litres).  From that:
 
-* the **daily counter** (``daily_consumption_l``): consumption of the most
-  recent day available;
-* the **total counter** (``total_consumption_l``): sum of all daily
-  consumptions since the integration was installed.
-
-The total counter is persisted as a "base" (``base_total_l`` / ``base_until``):
-the oldest days are folded into the base once they can no longer change, and
-recent days are recomputed at every refresh.  This avoids double counting while
-still picking up late corrections from the portal.
+* the **meter index** (``index_liters``) is the last real index ``ni`` read on
+  the meter: it is the meter's *total* cumulative consumption since it was
+  installed (42,148 L = 42.148 m³ in the example data);
+* the **total counter** (``total_consumption_l``) is that same meter index,
+  expressed in litres — the actual total of the meter, not a sum computed by
+  the integration;
+* the **daily counter** (``daily_consumption_l``) is the consumption of the
+  most recent day that has a ``l`` value.  Note that the latest index can be
+  one day ahead of the latest daily consumption: the portal publishes ``l``
+  for a day once the index of the following day is known.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 
 from .models import DailyReading
-
-# A day is folded into the total base once it is at least this old.
-FINALIZE_AFTER_DAYS = 3
-
-
-@dataclass(slots=True)
-class CounterState:
-    """Persisted state of the total counter."""
-
-    base_total_l: float = 0.0
-    base_until: date | None = None
 
 
 @dataclass(slots=True)
@@ -45,9 +35,7 @@ class CounterSnapshot:
     daily_date: date | None
     daily_estimated: bool
     daily_serial: str | None
-    total_consumption_l: float
-    state: CounterState
-    state_changed: bool
+    total_consumption_l: float | None
 
 
 def aggregate_daily(readings: Iterable[DailyReading]) -> dict[date, DailyReading]:
@@ -90,10 +78,8 @@ def aggregate_daily(readings: Iterable[DailyReading]) -> dict[date, DailyReading
     return days
 
 
-def compute_snapshot(
-    readings: Iterable[DailyReading], today: date, state: CounterState
-) -> CounterSnapshot:
-    """Compute the sensor values for ``today`` from the fetched readings."""
+def compute_snapshot(readings: Iterable[DailyReading]) -> CounterSnapshot:
+    """Compute the sensor values from the fetched readings."""
     days = aggregate_daily(readings)
 
     index_days = [
@@ -110,29 +96,8 @@ def compute_snapshot(
     ]
     last_daily = max(consumption_days, key=lambda day: day.day) if consumption_days else None
 
-    # Fold the days that are old enough to be final into the persisted base.
-    cutoff = today - timedelta(days=FINALIZE_AFTER_DAYS)
-    base_total = state.base_total_l
-    base_until = state.base_until
-    state_changed = False
-    for day in sorted(consumption_days, key=lambda item: item.day):
-        if day.day <= cutoff and (base_until is None or day.day > base_until):
-            base_total += day.consumption_liters or 0.0
-            base_until = day.day
-            state_changed = True
-
-    base_total = round(base_total, 3)
-    total = base_total + sum(
-        day.consumption_liters or 0.0
-        for day in consumption_days
-        if base_until is None or day.day > base_until
-    )
-    new_state = (
-        CounterState(base_total_l=base_total, base_until=base_until)
-        if state_changed
-        else state
-    )
-
+    # The meter index (``ni``) already is the meter's total consumption:
+    # do not sum daily values, expose the index itself as the total counter.
     return CounterSnapshot(
         index_liters=last_index.index_liters if last_index else None,
         index_date=last_index.day if last_index else None,
@@ -145,7 +110,9 @@ def compute_snapshot(
         daily_date=last_daily.day if last_daily else None,
         daily_estimated=last_daily.estimated if last_daily else False,
         daily_serial=last_daily.serial if last_daily else None,
-        total_consumption_l=round(total, 3),
-        state=new_state,
-        state_changed=state_changed,
+        total_consumption_l=(
+            round(last_index.index_liters, 3)
+            if last_index and last_index.index_liters is not None
+            else None
+        ),
     )

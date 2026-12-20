@@ -40,16 +40,12 @@ from .const import (
     CONF_CONTRACT_ID,
     CONF_CONTRACT_NUMBER,
     CONF_EMAIL,
-    CONF_HISTORY_DAYS,
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL_HOURS,
     DEFAULT_BASE_URL,
-    DEFAULT_HISTORY_DAYS,
     DEFAULT_SCAN_INTERVAL_HOURS,
     DOMAIN,
-    MAX_HISTORY_DAYS,
     MAX_SCAN_INTERVAL_HOURS,
-    MIN_HISTORY_DAYS,
     MIN_SCAN_INTERVAL_HOURS,
 )
 from .models import Contract
@@ -240,18 +236,6 @@ class DuranceluberonOptionsFlow(OptionsFlow):
                         step=1,
                         mode=NumberSelectorMode.BOX,
                         unit_of_measurement="h",
-                    )
-                ),
-                vol.Optional(
-                    CONF_HISTORY_DAYS,
-                    default=options.get(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_HISTORY_DAYS,
-                        max=MAX_HISTORY_DAYS,
-                        step=1,
-                        mode=NumberSelectorMode.BOX,
-                        unit_of_measurement="jours",
                     )
                 ),
             }

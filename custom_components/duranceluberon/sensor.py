@@ -67,11 +67,9 @@ def _daily_attrs(data: DuranceluberonData) -> dict[str, Any]:
     return attrs
 
 
-def _total_attrs(data: DuranceluberonData) -> dict[str, Any]:
-    state = data.snapshot.state
-    if state.base_until is None:
-        return {}
-    return {"jours_clotures_jusquau": state.base_until.isoformat()}
+def _total_value(data: DuranceluberonData) -> float | None:
+    liters = data.snapshot.index_liters
+    return round(liters, 3) if liters is not None else None
 
 
 SENSORS: tuple[DuranceluberonSensorDescription, ...] = (
@@ -105,8 +103,8 @@ SENSORS: tuple[DuranceluberonSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfVolume.LITERS,
         suggested_display_precision=0,
-        value_fn=lambda data: data.snapshot.total_consumption_l,
-        attrs_fn=_total_attrs,
+        value_fn=_total_value,
+        attrs_fn=_index_attrs,
     ),
 )
 

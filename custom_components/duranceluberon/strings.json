@@ -43,10 +43,9 @@
     "step": {
       "init": {
         "title": "Options du télérélevé",
-        "description": "Fréquence de consultation du portail et profondeur d'historique récupérée lors de la première synchronisation (et en cas d'arrêt prolongé) pour alimenter le compteur total.",
+        "description": "Fréquence de consultation du portail (les relevés sont publiés avec un jour de décalage).",
         "data": {
-          "scan_interval_hours": "Intervalle de rafraîchissement (heures)",
-          "history_days": "Historique initial (jours)"
+          "scan_interval_hours": "Intervalle de rafraîchissement (heures)"
         }
       }
     }

@@ -43,10 +43,9 @@
     "step": {
       "init": {
         "title": "Remote metering options",
-        "description": "How often the portal is polled and how much history is fetched on first setup (and after a long outage) to feed the total counter.",
+        "description": "How often the portal is polled (readings are published with a one-day lag).",
         "data": {
-          "scan_interval_hours": "Refresh interval (hours)",
-          "history_days": "Initial history (days)"
+          "scan_interval_hours": "Refresh interval (hours)"
         }
       }
     }

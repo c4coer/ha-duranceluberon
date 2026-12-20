@@ -9,7 +9,6 @@ from datetime import date, timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -21,20 +20,11 @@ from .api import (
 )
 from .const import (
     CONF_CONTRACT_ID,
-    CONF_HISTORY_DAYS,
     CONF_SCAN_INTERVAL_HOURS,
-    DEFAULT_HISTORY_DAYS,
     DEFAULT_SCAN_INTERVAL_HOURS,
     DOMAIN,
-    STORAGE_KEY,
-    STORAGE_VERSION,
 )
-from .counter import (
-    FINALIZE_AFTER_DAYS,
-    CounterSnapshot,
-    CounterState,
-    compute_snapshot,
-)
+from .counter import CounterSnapshot, compute_snapshot
 from .models import DailyReading
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,6 +32,10 @@ _LOGGER = logging.getLogger(__name__)
 # The portal may cap the length of a single teleindex2 request: fetch by chunks.
 CHUNK_DAYS = 60
 MIN_CHUNK_DAYS = 7
+# Rolling window fetched at each refresh.  Only the latest index (total
+# counter) and the latest daily consumption are exposed; 30 days covers portal
+# publication delays and short outages without fetching useless history.
+LOOKBACK_DAYS = 30
 
 
 @dataclass(slots=True)
@@ -65,7 +59,6 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
         self.api = api
         self.contract_id = entry.data[CONF_CONTRACT_ID]
         options = {**entry.data, **entry.options}
-        self.history_days = int(options.get(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS))
         hours = float(options.get(CONF_SCAN_INTERVAL_HOURS, DEFAULT_SCAN_INTERVAL_HOURS))
         super().__init__(
             hass,
@@ -73,39 +66,6 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
             name=f"{DOMAIN}_{self.contract_id}",
             update_interval=timedelta(hours=hours),
         )
-        self._store: Store[dict[str, object]] = Store(
-            hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}"
-        )
-        self._state: CounterState | None = None
-        self._state_loaded_from_store = False
-
-    async def _async_load_state(self) -> CounterState:
-        if self._state is not None:
-            return self._state
-        stored = await self._store.async_load()
-        if isinstance(stored, dict):
-            try:
-                raw_until = stored.get("base_until")
-                self._state = CounterState(
-                    base_total_l=float(stored.get("base_total_l", 0.0) or 0.0),
-                    base_until=date.fromisoformat(raw_until) if raw_until else None,
-                )
-                self._state_loaded_from_store = True
-            except (TypeError, ValueError):
-                _LOGGER.warning("Stored counter state is invalid, starting from scratch")
-                self._state = CounterState()
-        else:
-            self._state = CounterState()
-        return self._state
-
-    async def _async_save_state(self, state: CounterState) -> None:
-        await self._store.async_save(
-            {
-                "base_total_l": state.base_total_l,
-                "base_until": state.base_until.isoformat() if state.base_until else None,
-            }
-        )
-        self._state_loaded_from_store = True
 
     async def _async_fetch_readings(self, start: date, end: date) -> list[DailyReading]:
         """Fetch readings between ``start`` and ``end`` in small chunks."""
@@ -129,14 +89,7 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
 
     async def _async_update_data(self) -> DuranceluberonData:
         today = dt_util.now().date()
-        state = await self._async_load_state()
-
-        if state.base_until is not None:
-            # Re-fetch a few days before the base to be safe, then everything since.
-            start = state.base_until - timedelta(days=FINALIZE_AFTER_DAYS)
-        else:
-            start = today - timedelta(days=self.history_days - 1)
-        start = min(start, today)
+        start = today - timedelta(days=LOOKBACK_DAYS - 1)
 
         try:
             readings = await self._async_fetch_readings(start, today)
@@ -145,9 +98,5 @@ class DuranceluberonCoordinator(DataUpdateCoordinator[DuranceluberonData]):
         except (DuranceluberonConnectionError, DuranceluberonApiError) as err:
             raise UpdateFailed(str(err)) from err
 
-        snapshot = compute_snapshot(readings, today, state)
-        if snapshot.state_changed or not self._state_loaded_from_store:
-            await self._async_save_state(snapshot.state)
-        self._state = snapshot.state
-
+        snapshot = compute_snapshot(readings)
         return DuranceluberonData(snapshot=snapshot, readings_in_window=len(readings))

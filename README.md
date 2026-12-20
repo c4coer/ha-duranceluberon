@@ -17,28 +17,30 @@ Pour chaque contrat configuré, l'intégration crée un appareil
 
 | Capteur | Description | Unité | `state_class` |
 | --- | --- | --- | --- |
-| **Index compteur** | Dernier index relevé du compteur (`ni` du portail, converti en m³) | m³ | `total_increasing` |
+| **Index compteur** | Dernier index total du compteur (`ni` du portail, converti en m³) : consommation cumulée du compteur depuis sa pose. Attributs : `date_releve`, `numero_serie` | m³ | `total_increasing` |
 | **Compteur journalier** | Consommation du dernier jour relevé (`l` du portail, en litres). Attributs : `date_releve`, `estime`, `numero_serie` | L | `measurement` |
-| **Compteur total** | Somme cumulée de toutes les consommations journalières depuis l'installation, y compris l'historique initial | L | `total_increasing` |
+| **Compteur total** | Index total du compteur (`ni` du portail, en litres) : consommation totale réelle du compteur, reprise telle quelle sans addition | L | `total_increasing` |
 
 ### Fonctionnement des compteurs
 
-- Le portail publie les télérélevés avec **un jour de décalage** : la
-  consommation du 16 est en général disponible le 17. Le « Compteur journalier »
-  affiche donc la consommation du dernier jour disponible et change à chaque
-  nouveau relevé (généralement une fois par jour).
-- Le « Compteur total » additionne les consommations journalières. Les jours de
-  moins de 3 jours sont recalculés à chaque rafraîchissement (pour prendre en
-  compte une éventuelle correction du portail), puis « figés » dans une base
-  persistée dans `.storage/duranceluberon.<entry_id>`. Le total survit ainsi
-  aux redémarrages et ne compte jamais deux fois un même jour.
-- Lors de la première configuration, l'historique récupéré est de **365 jours**
-  par défaut (option `Historique initial`). Le total démarre donc avec la somme
-  des consommations disponibles sur cette période. Cette profondeur est
-  également utilisée pour combler un arrêt prolongé de Home Assistant.
-- Les jours sans consommation (`add: true`, lignes futures du portail) sont
-  ignorés. Une consommation estimée par le portail est comptée et signalée par
-  l'attribut `estime: true`.
+- **`ni` est l'index total du compteur** : sa consommation cumulée depuis la
+  pose, en litres (par exemple `ni = 42 148` → **42,148 m³**). C'est cette
+  valeur qui alimente l'« Index compteur » (en m³) et le « Compteur total »
+  (en litres). Le compteur total n'est donc pas une somme calculée par
+  l'intégration : il reflète exactement le compteur du réseau.
+- **`l` est la consommation du jour**, en litres : c'est l'écart entre deux
+  index consécutifs (`l` du 16 = `ni` du 17 − `ni` du 16). Le portail publie
+  `l` avec **un jour de décalage** : l'index le plus récent (par exemple le 17)
+  peut donc être en avance d'un jour sur la dernière consommation journalière
+  disponible (le 16).
+- À chaque rafraîchissement, l'intégration relit une **fenêtre glissante de
+  30 jours** (pour couvrir le décalage de publication et un arrêt temporaire de
+  Home Assistant). Aucun état n'est stocké dans `.storage` : le compteur total
+  et l'index sont recalculés directement depuis les relevés du portail et
+  résistent aux redémarrages.
+- Les jours sans relevé (`add: true`, lignes futures du portail) sont ignorés.
+  Une consommation estimée par le portail est signalée par l'attribut
+  `estime: true`.
 
 Si vous préférez laisser Home Assistant gérer les cycles (jour/semaine/mois),
 vous pouvez utiliser l'entité **Index compteur** avec un `utility_meter` ou le
@@ -72,7 +74,6 @@ La connexion est vérifiée immédiatement auprès du portail.
 | Option | Défaut | Plage | Rôle |
 | --- | --- | --- | --- |
 | Intervalle de rafraîchissement | 6 h | 1–24 h | Fréquence de consultation du portail |
-| Historique initial | 365 jours | 7–1095 jours | Profondeur d'historique récupérée au premier démarrage (et après un arrêt prolongé) |
 
 Les options sont accessibles via **Configurer** sur la carte de l'intégration.
 Toute modification recharge l'intégration.
@@ -115,8 +116,8 @@ custom_components/duranceluberon/
   api.py            # client JSON:API du portail (connexion, contrats, télérélevés)
   config_flow.py    # formulaire de configuration, réauthentification, options
   const.py          # constantes
-  coordinator.py    # rafraîchissement périodique, stockage de l'état des compteurs
-  counter.py        # logique pure des compteurs journalier et total
+  coordinator.py    # rafraîchissement périodique (fenêtre glissante de 30 jours)
+  counter.py        # logique pure des compteurs (index total et consommation journalière)
   models.py         # modèles de données (Contract, DailyReading)
   sensor.py         # capteurs Index compteur, Compteur journalier, Compteur total
   manifest.json
@@ -148,9 +149,9 @@ Le portail est une application monopage qui appelle une API JSON:API sous
 - `GET /v1/iclients/contrat?include=pconso,pconso.pdessadr,redevable_actif,redevable_actif.personne&page[size]=100`
   pour lister les contrats (`POICL_Contrat`, attribut `numcontrat`).
 - `GET /v1/iclients/teleindex2/{contrat_id}/{AAAAMMJJ}/{AAAAMMJJ}?option[sort]=asc&option[algorithm]=reverse`
-  pour les télérélevés (`PORLV_Teleconso2` : `dateni`, `ni` index en litres,
-  `l` consommation du jour en litres, `add`, `estimated_consumption`,
-  `numserie`…).
+  pour les télérélevés (`PORLV_Teleconso2` : `dateni`, `ni` index total du
+  compteur en litres, `l` consommation du jour en litres, `add`,
+  `estimated_consumption`, `numserie`…).
 
 ## Licence
 
