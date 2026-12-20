@@ -135,6 +135,7 @@ class DuranceluberonConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        email = ""
         if user_input is not None:
             email = str(user_input[CONF_EMAIL]).strip()
             password = str(user_input[CONF_PASSWORD])
@@ -159,7 +160,7 @@ class DuranceluberonConfigFlow(ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_EMAIL, default=""): TextSelector(
+                vol.Required(CONF_EMAIL, default=email): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")
                 ),
                 vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
