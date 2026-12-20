@@ -81,14 +81,38 @@ class DuranceluberonConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _error_from_exception(self, err: Exception) -> str:
         if isinstance(err, DuranceluberonMfaRequiredError):
+            _LOGGER.warning(
+                "Portal sign-in requires MFA (HTTP %s, code %s)",
+                err.status,
+                err.code,
+            )
             return "mfa_required"
         if isinstance(err, DuranceluberonAccountNotValidatedError):
+            _LOGGER.warning(
+                "Portal account is not validated (HTTP %s, code %s)",
+                err.status,
+                err.code,
+            )
             return "account_not_validated"
         if isinstance(err, DuranceluberonAuthError):
+            _LOGGER.warning(
+                "Portal rejected sign-in (HTTP %s, code %s)",
+                err.status,
+                err.code,
+            )
             return "invalid_auth"
         if isinstance(err, DuranceluberonConnectionError):
+            _LOGGER.warning(
+                "Could not connect to the Duranceluberon portal (%s)",
+                type(err).__name__,
+            )
             return "cannot_connect"
         if isinstance(err, DuranceluberonApiError):
+            _LOGGER.warning(
+                "Unexpected Duranceluberon portal response (HTTP %s, code %s)",
+                err.status,
+                err.code,
+            )
             return "api_error"
         _LOGGER.exception("Unexpected error while contacting the Duranceluberon portal")
         return "unknown"
