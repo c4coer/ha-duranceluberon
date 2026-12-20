@@ -13,6 +13,7 @@ import aiohttp
 from aiohttp import web
 
 from custom_components.duranceluberon.api import DuranceluberonApi
+from custom_components.duranceluberon.const import API_ID
 
 SIGNIN_RESPONSE = {"data": [{"type": "POICL_User", "id": "42", "attributes": {}}]}
 
@@ -63,6 +64,8 @@ async def test_full_flow_against_fake_portal() -> None:
             }
         }
         assert request.headers["Accept"] == "application/vnd.api+json"
+        assert request.headers["Api-Id"] == API_ID
+        assert request.headers["Authorization"] == "JWT"
         return web.json_response(
             SIGNIN_RESPONSE,
             headers={"Authorization": "SESSION-TOKEN", "App-Id": "APP-1"},

@@ -23,7 +23,12 @@ from urllib.parse import quote
 
 import aiohttp
 
-from .const import API_ACCEPT, MFA_REQUIRED_CODE
+from .const import (
+    ACCOUNT_NOT_VALIDATED_CODE,
+    API_ACCEPT,
+    API_ID,
+    DEFAULT_AUTHORIZATION,
+)
 from .models import Contract, DailyReading
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,6 +60,10 @@ class DuranceluberonAuthError(DuranceluberonApiError):
 
 class DuranceluberonMfaRequiredError(DuranceluberonAuthError):
     """The account requires a 6-digit verification code (MFA)."""
+
+
+class DuranceluberonAccountNotValidatedError(DuranceluberonAuthError):
+    """The account (e-mail address) has not been validated yet."""
 
 
 # ---------------------------------------------------------------------------
@@ -296,6 +305,31 @@ class DuranceluberonApi:
     def _cookie_header(self) -> str:
         return "; ".join(f"{name}={value}" for name, value in self._cookies.items())
 
+    def _build_headers(self) -> dict[str, str]:
+        """Build request headers exactly like the portal's axios interceptor.
+
+        The portal sends the session values both as cookies and as headers
+        (``Authorization``, ``App-Id``, ``Sso-Id``) and always includes the
+        static ``Api-Id`` header.  Omitting those headers makes the backend
+        reject otherwise valid credentials.
+        """
+        headers = {
+            "Accept": API_ACCEPT,
+            "Content-Type": API_ACCEPT,
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "Api-Id": API_ID,
+            "Authorization": self._cookies.get("Authorization", DEFAULT_AUTHORIZATION),
+        }
+        for name in ("App-Id", "Sso-Id"):
+            value = self._cookies.get(name)
+            if value:
+                headers[name] = value
+        if self._cookies:
+            headers["Cookie"] = self._cookie_header()
+        return headers
+
     async def _request(
         self,
         method: str,
@@ -307,15 +341,7 @@ class DuranceluberonApi:
         retry: bool = True,
     ) -> Any:
         url = f"{self._base_url}/{path.lstrip('/')}"
-        headers = {
-            "Accept": API_ACCEPT,
-            "Content-Type": API_ACCEPT,
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        }
-        if self._cookies:
-            headers["Cookie"] = self._cookie_header()
+        headers = self._build_headers()
 
         is_signin = path.rstrip("/").endswith("signin")
         try:
@@ -356,13 +382,30 @@ class DuranceluberonApi:
 
         if status >= 400:
             code, message = _error_from_doc(doc, status)
+            _LOGGER.debug(
+                "Portal %s %s returned HTTP %s (code %s): %s",
+                method,
+                path,
+                status,
+                code,
+                message,
+            )
             if is_signin:
-                if code == MFA_REQUIRED_CODE or _main_resource_type(doc) == "POICL_UserToken":
+                if _main_resource_type(doc) == "POICL_UserToken":
                     raise DuranceluberonMfaRequiredError(
                         "La double authentification (code à 6 chiffres) est requise sur ce compte",
                         code,
                         status,
                     )
+                if code == ACCOUNT_NOT_VALIDATED_CODE:
+                    raise DuranceluberonAccountNotValidatedError(
+                        "Le compte n'est pas encore validé : validez votre adresse e-mail "
+                        "via le lien reçu (ou demandez un nouvel e-mail de validation sur le portail)",
+                        code,
+                        status,
+                    )
+                if status >= 500 or status == 429:
+                    raise DuranceluberonApiError(message, code, status)
                 raise DuranceluberonAuthError(message, code, status)
             if status in (401, 403):
                 raise DuranceluberonAuthError(message, code, status)
@@ -391,7 +434,7 @@ class DuranceluberonApi:
         if _main_resource_type(doc) == "POICL_UserToken":
             raise DuranceluberonMfaRequiredError(
                 "La double authentification (code à 6 chiffres) est requise sur ce compte",
-                MFA_REQUIRED_CODE,
+                None,
                 200,
             )
         if not self._cookies:

@@ -28,6 +28,7 @@
     "error": {
       "invalid_auth": "Incorrect email address or password.",
       "mfa_required": "Two-factor authentication (6-digit code) is enabled on this account: it is not supported by this integration.",
+      "account_not_validated": "The account is not validated yet. Validate your e-mail address with the link you received, or request a new validation e-mail on the portal.",
       "cannot_connect": "Unable to reach the portal. Check your Internet connection and try again.",
       "api_error": "The portal returned an unexpected response.",
       "no_contracts": "No contract is linked to this account.",

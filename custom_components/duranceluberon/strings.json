@@ -28,6 +28,7 @@
     "error": {
       "invalid_auth": "Adresse e-mail ou mot de passe incorrect.",
       "mfa_required": "La double authentification (code à 6 chiffres) est active sur ce compte : elle n'est pas prise en charge par cette intégration.",
+      "account_not_validated": "Le compte n'est pas encore validé. Validez votre adresse e-mail via le lien reçu, ou demandez un nouvel e-mail de validation sur le portail.",
       "cannot_connect": "Impossible de joindre le portail. Vérifiez votre connexion Internet puis réessayez.",
       "api_error": "Le portail a renvoyé une réponse inattendue.",
       "no_contracts": "Aucun contrat n'est associé à ce compte.",

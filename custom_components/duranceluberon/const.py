@@ -9,7 +9,12 @@ MODEL = "Portail abonnés — Télérélevé"
 # Portal API (same origin as the web app, see /assets/app-shared-*.js in the portal)
 DEFAULT_BASE_URL = "https://espace-personnel.duranceluberon.fr/api"
 API_ACCEPT = "application/vnd.api+json"
-MFA_REQUIRED_CODE = "10300017"
+# Static identifier sent by the portal in the "Api-Id" header of every request.
+API_ID = "4f3443744f61c978230053e8370e4c9bd4f0f19f73d44a82624f23943723dee0@iclients-17254"
+# Placeholder "Authorization" header used by the portal before signing in.
+DEFAULT_AUTHORIZATION = "JWT"
+# Error code returned by the portal when the account e-mail is not validated yet.
+ACCOUNT_NOT_VALIDATED_CODE = "10300017"
 
 # Configuration / options keys
 CONF_BASE_URL = "base_url"

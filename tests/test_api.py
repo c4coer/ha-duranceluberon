@@ -13,6 +13,7 @@ import pytest
 from multidict import CIMultiDict
 
 from custom_components.duranceluberon.api import (
+    DuranceluberonAccountNotValidatedError,
     DuranceluberonApi,
     DuranceluberonApiError,
     DuranceluberonAuthError,
@@ -22,6 +23,7 @@ from custom_components.duranceluberon.api import (
     parse_contracts,
     parse_readings,
 )
+from custom_components.duranceluberon.const import API_ID
 
 BASE_URL = "https://example.test/api"
 
@@ -173,10 +175,18 @@ async def test_login_payload_and_cookies_forwarded() -> None:
     }
     assert signin_call["headers"]["Accept"] == "application/vnd.api+json"
     assert signin_call["headers"]["Content-Type"] == "application/vnd.api+json"
+    # The portal's axios interceptor always sends these headers, even before login.
+    assert signin_call["headers"]["Api-Id"] == API_ID
+    assert signin_call["headers"]["Authorization"] == "JWT"
+    assert "Cookie" not in signin_call["headers"]
 
     assert contracts_call["method"] == "GET"
     assert contracts_call["url"] == f"{BASE_URL}/v1/iclients/contrat"
     assert "pconso.pdessadr" in contracts_call["params"]["include"]
+    assert contracts_call["headers"]["Api-Id"] == API_ID
+    assert contracts_call["headers"]["Authorization"] == "TOKEN-HEADER"
+    assert contracts_call["headers"]["App-Id"] == "APP-1"
+    assert contracts_call["headers"]["Sso-Id"] == "SSO-1"
     cookies = contracts_call["headers"]["Cookie"]
     assert "Authorization=TOKEN-HEADER" in cookies
     assert "App-Id=APP-1" in cookies
@@ -258,23 +268,26 @@ async def test_invalid_credentials_raise_auth_error() -> None:
     with pytest.raises(DuranceluberonAuthError) as excinfo:
         await api.async_login()
     assert not isinstance(excinfo.value, DuranceluberonMfaRequiredError)
+    assert not isinstance(excinfo.value, DuranceluberonAccountNotValidatedError)
     assert excinfo.value.code == "10300004"
     assert excinfo.value.status == 412
     assert "Incorrect username or password." in str(excinfo.value)
 
 
-async def test_mfa_required_by_error_code() -> None:
+async def test_account_not_validated_error_code() -> None:
     session = FakeSession(
         [
             FakeResponse(
                 412,
-                json_data={"errors": [{"code": 10300017, "title": "MFA required"}]},
+                json_data={"errors": [{"code": 10300017, "title": "Account not validated"}]},
             )
         ]
     )
     api = make_api(session)
-    with pytest.raises(DuranceluberonMfaRequiredError):
+    with pytest.raises(DuranceluberonAccountNotValidatedError) as excinfo:
         await api.async_login()
+    assert excinfo.value.code == "10300017"
+    assert not isinstance(excinfo.value, DuranceluberonMfaRequiredError)
 
 
 async def test_mfa_required_by_user_token_response() -> None:

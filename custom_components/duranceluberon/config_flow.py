@@ -28,6 +28,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import (
+    DuranceluberonAccountNotValidatedError,
     DuranceluberonApi,
     DuranceluberonApiError,
     DuranceluberonAuthError,
@@ -85,6 +86,8 @@ class DuranceluberonConfigFlow(ConfigFlow, domain=DOMAIN):
     def _error_from_exception(self, err: Exception) -> str:
         if isinstance(err, DuranceluberonMfaRequiredError):
             return "mfa_required"
+        if isinstance(err, DuranceluberonAccountNotValidatedError):
+            return "account_not_validated"
         if isinstance(err, DuranceluberonAuthError):
             return "invalid_auth"
         if isinstance(err, DuranceluberonConnectionError):

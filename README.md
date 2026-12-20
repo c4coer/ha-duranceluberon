@@ -136,9 +136,12 @@ Le portail est une application monopage qui appelle une API JSON:API sous
 
 - `POST /v1/iclients/signin` avec
   `{"data":{"type":"POICL_Signin","id":"","attributes":{"login":"…","password":"…"}}}`.
-  La réponse fournit un cookie `Authorization` (ainsi que `App-Id` et `Sso-Id`)
-  réutilisé pour les appels suivants. Un code d'erreur `10300017` ou une
-  ressource `POICL_UserToken` signale une MFA requise.
+  Comme le portail, chaque requête porte l'en-tête `Api-Id` (identifiant statique
+  de l'application) et `Authorization` (valeur `JWT` avant connexion, puis jeton
+  de session renvoyé par le portail) ; les cookies `Authorization`, `App-Id` et
+  `Sso-Id` sont également conservés et renvoyés. Un code d'erreur `10300004`
+  signale des identifiants refusés, `10300017` un compte dont l'adresse e-mail
+  n'est pas encore validée, et une ressource `POICL_UserToken` une MFA requise.
 - `GET /v1/iclients/contrat?include=pconso,pconso.pdessadr,redevable_actif,redevable_actif.personne&page[size]=100`
   pour lister les contrats (`POICL_Contrat`, attribut `numcontrat`).
 - `GET /v1/iclients/teleindex2/{contrat_id}/{AAAAMMJJ}/{AAAAMMJJ}?option[sort]=asc&option[algorithm]=reverse`
